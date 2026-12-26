@@ -5,7 +5,9 @@ tags and the [GitHub Releases](https://github.com/com55/AtlasToolkit/releases),
 which carry the full notes and screenshots. The `spine-atlas-toolkit` library
 has its own [changelog](packages/spine-atlas-toolkit/CHANGELOG.md).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-26 - app
+
+Includes the library 1.1.0.
 
 ### Changed
 - With a .skel loaded, regions previewed, saved, copied or modified together
