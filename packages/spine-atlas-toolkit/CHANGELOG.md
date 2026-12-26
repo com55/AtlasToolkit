@@ -5,7 +5,7 @@ All notable changes to `spine-atlas-toolkit`, the Python library on
 `lib-v*` Git tags. The AtlasToolkit apps have their own version and
 [changelog](https://github.com/com55/AtlasToolkit/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-27
 
 ### Added
 - `SpineAtlas.extract_mask(names, force_resize=False)` returns the area that
