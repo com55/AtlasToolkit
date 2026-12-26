@@ -63,6 +63,14 @@
           <button class="action-btn" id="btn-extract-all" onclick="extractAll()" disabled>
             Extract All
           </button>
+          <button class="action-btn" id="btn-mask" type="button" aria-haspopup="true" aria-expanded="false" disabled data-help="Requires a usable .skel file with mesh attachments.">
+            Mask
+            <span class="save-caret"></span>
+          </button>
+          <div id="mask-menu" class="hidden">
+            <button type="button" class="context-menu-item" id="btn-export-mask" onclick="exportMask()">Export Mask</button>
+            <button type="button" class="context-menu-item" id="btn-copy-mask" onclick="copyMask()">Copy Mask</button>
+          </div>
           <button class="action-btn btn-save-merged" id="btn-save-merged" onclick="saveMergedImage()" disabled data-help="Save the preview image as PNG">
             <svg class="btn-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">
               <path d="M840-680v480q0 33-23.5 56.5T760-120H200q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h480l160 160Zm-80 34L646-760H200v560h560v-446ZM565-275q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35ZM240-560h360v-160H240v160Zm-40-86v446-560 114Z"/>
@@ -271,6 +279,19 @@
         </svg>
         Save Image As
       </div>
+      <div class="context-menu-separator"></div>
+      <button type="button" class="context-menu-item mask-item" onclick="copyMask()">
+        <svg class="btn-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">
+          <path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/>
+        </svg>
+        Copy Mask
+      </button>
+      <button type="button" class="context-menu-item mask-item" onclick="exportMask()">
+        <svg class="btn-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">
+          <path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/>
+        </svg>
+        Export Mask
+      </button>
     </div>
 
     <script type="module" src="script.js"></script>

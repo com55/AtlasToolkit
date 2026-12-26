@@ -5,6 +5,13 @@ All notable changes to `spine-atlas-toolkit`, the Python library on
 `lib-v*` Git tags. The AtlasToolkit apps have their own version and
 [changelog](https://github.com/com55/AtlasToolkit/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+- `SpineAtlas.extract_mask(names, force_resize=False)` returns the area that
+  mesh cropping keeps as a white image on a transparent background, the same
+  size as `extract_composite()` gives.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

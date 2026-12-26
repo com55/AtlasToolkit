@@ -1382,8 +1382,10 @@ img#preview-img {
   cursor: not-allowed;
 }
 
-/* Context Menu */
-#context-menu {
+/* Context Menu, and the Mask button's menu (fixed, so the app bar's
+   overflow does not clip it; drop.js places it under the button) */
+#context-menu,
+#mask-menu {
   position: fixed;
   background-color: #2d2d2d;
   border: 1px solid #454545;
@@ -1435,7 +1437,27 @@ body.mode-extract #advance-toolbar {
   transition: background-color 0.1s;
 }
 
-.context-menu-item:hover {
+button.context-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  height: auto;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+button.context-menu-item:disabled {
+  color: #777;
+  cursor: not-allowed;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background-color: #454545;
+}
+
+.context-menu-item:not(:disabled):hover {
   background-color: #094771;
   color: white;
 }
@@ -1704,6 +1726,11 @@ body.mode-extract #advance-toolbar {
     flex-wrap: wrap;
     overflow: visible;
   }
+  /* Without this the zone stays as wide as all its buttons in one row. */
+  html:not(.pywebview) .app-bar-right {
+    flex-basis: 100%;
+    min-width: 0;
+  }
 }
 
 /* Touch-target sizing: bump the compact desktop-height controls in the
@@ -1718,6 +1745,10 @@ body.mode-extract #advance-toolbar {
 
   #btn-save-menu {
     width: 32px;
+  }
+
+  button.context-menu-item {
+    padding: 10px 14px;
   }
 
   .page-nav-btn {

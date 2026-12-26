@@ -779,6 +779,13 @@ export const AtlasAPI = {
     const png = await callHost('save_image', [getSelectedKeys(), _meshMaskEnabled && _state.mesh.available, _forcedResizing, _state.settings.alpha]);
     return png ? new Blob([png], {type: 'image/png'}) : null;
   },
+  /** {blob, withoutMesh}: the selection's mesh mask at save_image()'s size, and
+   *  the labels of regions with no mesh, which are all white in it. */
+  async save_mask() {
+    if (!_state) return null;
+    const mask = await callHost('save_mask', [getSelectedKeys(), _forcedResizing]);
+    return mask && {blob: new Blob([mask.png], {type: 'image/png'}), withoutMesh: mask.withoutMesh};
+  },
   async enter_modify_mode() {
     if (!_state) return null;
     return withBusy(BUSY_LABEL, async () => {

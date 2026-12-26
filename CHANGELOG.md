@@ -5,6 +5,14 @@ tags and the [GitHub Releases](https://github.com/com55/AtlasToolkit/releases),
 which carry the full notes and screenshots. The `spine-atlas-toolkit` library
 has its own [changelog](packages/spine-atlas-toolkit/CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+- View Mode: the Mask menu and the preview's right-click menu can save (Export
+  Mask) or copy (Copy Mask) the area the selected regions' meshes cover, white
+  on transparent and the same size as Save Image, so an image editor can keep
+  edits inside it. Needs a .skel.
+
 ## [1.2.0] - 2026-12-26 - app
 
 Includes the library 1.1.0.

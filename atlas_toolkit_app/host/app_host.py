@@ -344,6 +344,16 @@ class AppHost:
             return None
         return _png(image, EXPORT_PNG_LEVEL)
 
+    def save_mask(self, names: list[str], force_resize: bool) -> dict | None:
+        """The mesh mask of the image save_image() gives for `names`, and the
+        labels of those without a mesh (all white in it)."""
+        atlas = self._require_atlas()
+        labels = self._labels(names)
+        image = atlas.extract_mask(labels, force_resize=force_resize)
+        if image.width == 0 or image.height == 0:
+            return None
+        return {"png": _png(image, EXPORT_PNG_LEVEL), "withoutMesh": atlas._app_names_without_mesh(labels)}
+
     def _stacked(self, names: list[str], mesh_crop: bool, force_resize: bool, alpha: str) -> tuple[list[str], Image.Image]:
         """The labels of `names` front to back in Spine's draw order, and their
         composite. The last one is kept, so Save and Copy reuse the preview's."""

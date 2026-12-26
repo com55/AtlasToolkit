@@ -808,6 +808,20 @@ class AtlasSession:
         finally:
             self._raster.release_except(before)
 
+    def get_mask_image(self, region_names: list[str], force_resize: bool = False) -> object | None:
+        """The mesh mask of get_preview_image(region_names, ...): a backend-native copy."""
+        self._require_open()
+        before = self._raster.checkpoint()
+        try:
+            image = self._processor.get_mask_image(list(region_names), force_resize)
+            return None if image is None else self._raster.export(image)
+        finally:
+            self._raster.release_except(before)
+
+    def has_mesh(self, region_name: str) -> bool:
+        self._require_open()
+        return self._processor.has_mesh(region_name)
+
     def export_pages(self) -> dict[str, object]:
         """Copies of the pristine page images, in page order."""
         self._require_open()

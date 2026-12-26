@@ -429,6 +429,18 @@ for (const outcome of ['resolve', 'reject']) test(`add-region hides before onCon
   assert.equal(document.getElementById('add-region-modal').classList.contains('hidden'), true);
 });
 
+test('copy mask sends the mask PNG to the desktop clipboard', async t => {
+  const calls = fakeDesktopServer(t, {copy_image: () => ({ok: true})});
+  t.mock.timers.reset();
+  const blob = new Blob([new Uint8Array([4, 5, 6])], {type: 'image/png'});
+  t.mock.method(AtlasAPI, 'save_mask', async () => ({blob, withoutMesh: []}));
+  const raster = t.mock.method(AtlasAPI, 'preview_raster', () => ({width: 1, height: 1, rgba: new Uint8Array(4)}));
+  const {copyMask} = await import('../www/js/drop.js');
+  await copyMask();
+  assert.deepEqual(calls.map(c => [c.method, c.args]), [['copy_image', [new Uint8Array([4, 5, 6])]]]);
+  assert.equal(raster.mock.callCount(), 0); // never the preview's own pixels
+});
+
 for (const mode of ['desktop', 'fallback', 'web']) test(`copy image uses focus-safe clipboard path: ${mode}`, async t => {
   const calls = fakeDesktopServer(t, {copy_image: () => mode === 'fallback' ? {ok: false, unsupported: true} : {ok: true}});
   t.mock.timers.reset(); // desktop copy yields a real frame/timer so the menu can close first

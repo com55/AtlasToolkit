@@ -373,3 +373,28 @@ def test_about_reports_the_library_runtime_and_loaded_packages():
     assert {"NumPy", "Pillow", "spine-skeleton-toolkit"} <= set(about["components"])
     assert all(about["components"][name] for name in ("NumPy", "Pillow", "spine-skeleton-toolkit"))
     assert json.loads(wire.call(AppHost(), "about", "[]", [])[0])["value"] == about
+
+
+def test_save_mask_matches_the_saved_image_and_names_regions_without_a_mesh(monkeypatch):
+    mesh = {"type": "Mesh", "uvs": [0, 0, 0.5, 0, 0.5, 1, 0, 1], "triangles": [0, 1, 2, 0, 2, 3], "hull_length": 4}
+    monkeypatch.setattr(api, "_parse_skeleton", lambda data: {"attachments": {"a": mesh}, "draw_order": {}})
+    host, _ = loaded()
+    host.set_skeleton("sample.skel", b"synthetic")
+    alone = host.save_mask(["a"], False)
+    assert alone["withoutMesh"] == []
+    row = [decode(alone["png"]).getpixel((x, 0))[3] for x in range(3)]
+    crop = decode(host.save_image(["a"], True, False, "straight"))
+    assert row == [255 if crop.getpixel((x, 0))[3] else 0 for x in range(3)]
+    assert row[0] == 255 and row[2] == 0
+    for resize in (False, True):
+        both = host.save_mask(["a", "b"], resize)
+        assert both["withoutMesh"] == ["b"]
+        assert decode(both["png"]).size == decode(host.save_image(["a", "b"], False, resize, "straight")).size
+
+
+def test_save_mask_of_a_zero_area_region_is_none(monkeypatch):
+    monkeypatch.setattr(api, "_parse_skeleton", lambda data: {"attachments": {"z": {
+        "type": "Mesh", "uvs": [0, 0, 1, 0, 1, 1], "triangles": [0, 1, 2], "hull_length": 3}}, "draw_order": {}})
+    host, _ = loaded(zero_area_atlas)
+    host.set_skeleton("sample.skel", b"synthetic")
+    assert host.save_mask(["z"], False) is None

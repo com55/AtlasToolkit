@@ -148,6 +148,7 @@ are keyword-only; `alpha_mode` is `None`, `"straight"` or `"premultiplied"`
 | `extract_composite(names, *, force_resize=False, mesh_crop=False, alpha_mode=None)` | Several regions stacked into one image; `force_resize` scales them to the largest one. Earlier names are on top. |
 | `stacking_order(names)` | `names` sorted front to back by the skeleton's setup-pose draw order, ready for `extract_composite()` and `replace_composite()`. Names no slot draws go last; without a skeleton the order stays. |
 | `extract_composite_to(names, path, *, force_resize=False, mesh_crop=False, alpha_mode=None)` | Save `extract_composite()` as a PNG. |
+| `extract_mask(names, *, force_resize=False)` | The area `extract_composite(names, mesh_crop=True)` keeps, as an image of the same size: white inside the meshes, transparent outside. A region without a mesh is all white. |
 
 **Edit** (recorded until `build()` / `save()`)
 

@@ -16,7 +16,7 @@ import { initOptionsPopover } from './js/options-popover.js';
 import { initOptionsRowCollapse } from './js/options-row.js';
 import { loadRegions, updateButtons, updateRemoveButtonState, updateRenameButtonState } from './js/region-list.js';
 import { previewImg, resetPreview, clearOverlay } from './js/preview.js';
-import { copyPreviewImage, savePreviewImageAs, handleDesktopDrop } from './js/drop.js';
+import { copyPreviewImage, savePreviewImageAs, exportMask, copyMask, initMaskMenu, handleDesktopDrop } from './js/drop.js';
 import { fileFromUrl, isPywebviewDesktop, writeFilesToFolder, setDownloadSink } from './js/platform.js';
 import { isBusy, noteBusyConflict, isModalOverlayOpen, withBusy } from './js/busy-overlay.js';
 import { formatAppTitle, versionFromDocument } from './js/app-title.js';
@@ -196,6 +196,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   updateMeshHullUI();
 
   initSaveSplitMenu();
+
+  initMaskMenu();
 
   if (hostOrigin) {
     initWebHost(hostOrigin, {
@@ -437,6 +439,8 @@ window.extractAll          = extractAll;
 window.copyPreviewImage    = copyPreviewImage;
 window.savePreviewImageAs  = savePreviewImageAs;
 window.saveMergedImage     = savePreviewImageAs;
+window.exportMask          = exportMask;
+window.copyMask            = copyMask;
 window.resetModify         = resetModify;
 window.showConfirm         = showConfirm;
 window.showAlert           = showAlert;

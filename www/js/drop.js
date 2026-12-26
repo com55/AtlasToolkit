@@ -203,13 +203,42 @@ previewContainer.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (state.currentMode !== 'extract') return;
   if (previewImg.style.display === 'none' || !previewImg.src) return;
-  contextMenu.style.left = e.clientX + 'px';
-  contextMenu.style.top  = e.clientY + 'px';
+  // The mask items follow the Mask button: same state, same reason when off.
+  const mask = document.getElementById('btn-mask');
+  for (const item of contextMenu.querySelectorAll('.mask-item')) {
+    item.disabled = mask.disabled;
+    if (mask.disabled) item.dataset.help = mask.dataset.help;
+    else delete item.dataset.help;
+  }
   contextMenu.classList.remove('hidden');
+  contextMenu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - contextMenu.offsetWidth - 8)) + 'px';
+  contextMenu.style.top  = Math.max(8, Math.min(e.clientY, window.innerHeight - contextMenu.offsetHeight - 8)) + 'px';
 });
 
 window.addEventListener('click', () => contextMenu.classList.add('hidden'));
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') contextMenu.classList.add('hidden'); });
+
+// ─── Mask Menu ────────────────────────────────────────────────────────────────
+export function initMaskMenu() {
+  const btn = document.getElementById('btn-mask');
+  const menu = document.getElementById('mask-menu');
+  const setOpen = open => {
+    menu.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    const rect = btn.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${rect.bottom + 4}px`;
+  };
+  // One listener: a click on the button toggles, any other click closes.
+  window.addEventListener('click', e => setOpen(btn.contains(e.target) && menu.classList.contains('hidden')));
+  window.addEventListener('resize', () => setOpen(false));
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || menu.classList.contains('hidden')) return;
+    if (menu.contains(document.activeElement)) btn.focus();
+    setOpen(false);
+  });
+}
 
 /**
  * Read back the PNG bytes actually behind the visible <img> instead of
@@ -236,7 +265,25 @@ function previewSaveDefaultName(names) {
 
 export async function copyPreviewImage() {
   contextMenu.classList.add('hidden');
-  const noImage = new Error('No image to copy.');
+  // Reuse the shown preview's pixels: re-rendering and PNG round trips
+  // made Copy take about a second on large selections.
+  await copyPng('Image', getPreviewPngBlob,
+    () => state.currentMode === 'modify' ? null : AtlasAPI.preview_raster(getSelectedKeys()));
+}
+
+export async function copyMask() {
+  let mask = null;
+  const copied = await copyPng('Mask', async () => {
+    mask = await AtlasAPI.save_mask();
+    return mask?.blob;
+  });
+  if (copied) noteRegionsWithoutMesh(mask.withoutMesh);
+}
+
+/** Put a PNG on the clipboard: `getRaster`'s pixels on the desktop when it has
+ *  them, else `getBlob`'s file. False if it failed (already reported). */
+async function copyPng(what, getBlob, getRaster = () => null) {
+  const noImage = new Error(`No ${what.toLowerCase()} to copy.`);
   const requireImage = blob => { if (!blob) throw noImage; return blob; };
   try {
     let pngPromise;
@@ -248,34 +295,36 @@ export async function copyPreviewImage() {
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(resolve, 0));
         setTimeout(resolve, 100);
       });
-      // Reuse the shown preview's pixels: re-rendering and PNG round trips
-      // made Copy take about a second on large selections.
-      const raster = state.currentMode === 'modify' ? null : AtlasAPI.preview_raster(getSelectedKeys());
+      const raster = getRaster();
       let blob = null;
       let result;
       if (raster) {
         result = await desktopCall('copy_raster', [raster.width, raster.height, raster.rgba]);
       } else {
-        blob = requireImage(await getPreviewPngBlob());
+        blob = requireImage(await getBlob());
         result = await desktopCall('copy_image', [new Uint8Array(await blob.arrayBuffer())]);
       }
       if (result.ok) {
-        showToast('Image copied to clipboard.', 'success');
-        return;
+        showToast(`${what} copied to clipboard.`, 'success');
+        return true;
       }
-      if (!result.unsupported) throw new Error(result.error || 'Failed to copy image.');
-      pngPromise = blob ? Promise.resolve(blob) : getPreviewPngBlob().then(requireImage);
+      if (!result.unsupported) throw new Error(result.error || `Failed to copy ${what.toLowerCase()}.`);
+      pngPromise = blob ? Promise.resolve(blob) : getBlob().then(requireImage);
     } else {
-      pngPromise = getPreviewPngBlob().then(requireImage);
+      // Browsers hide the clipboard from plain-http pages other than localhost.
+      if (!navigator.clipboard) throw new Error('Copying needs an https page.');
+      pngPromise = getBlob().then(requireImage);
     }
     // Start the write during the click, while the document still has focus.
     // Observe rejection even if constructing ClipboardItem itself fails.
     pngPromise.catch(() => {});
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
-    showToast('Image copied to clipboard.', 'success');
+    showToast(`${what} copied to clipboard.`, 'success');
+    return true;
   } catch (e) {
     console.error(e);
-    showToast(e === noImage ? noImage.message : (e.message || 'Failed to copy image.'), 'error');
+    showToast(e === noImage ? noImage.message : (e.message || `Failed to copy ${what.toLowerCase()}.`), 'error');
+    return false;
   }
 }
 
@@ -285,32 +334,54 @@ export async function savePreviewImageAs() {
     const blob = await getPreviewPngBlob();
     if (!blob) { showToast('Error: No image to save.', 'error'); return; }
 
-    const filename = previewSaveDefaultName(getSelectedLabels());
-    const sink = platform.downloadSink();
-    if (sink) { sink(filename, blob); showToast('Image saved.', 'success'); return; }
+    await saveImageBlob(blob, previewSaveDefaultName(getSelectedLabels()), 'Image');
+  } catch (e) { reportSaveError(e, 'image'); }
+}
 
-    // platform.js branches browser (File System Access API) vs pywebview
-    // (native save dialog and grant write) — see D1's revised split.
-    const hasNativeDialog = isPywebviewDesktop() || typeof window.showSaveFilePicker === 'function';
-    if (hasNativeDialog) {
-      const saved = await platform.saveFileWithDialog(filename, blob);
-      if (saved) { showToast('Image saved.', 'success'); return; }
-      showToast('Cancelled', 'info'); // matches old ui/js/extract.js's "Cancelled"
-      return;
-    }
+export async function exportMask() {
+  try {
+    const filename = previewSaveDefaultName(getSelectedLabels()).replace(/\.png$/i, '') + '_mask.png';
+    const mask = await AtlasAPI.save_mask();
+    if (!mask) { showToast('Error: No mask to save.', 'error'); return; }
+    if (await saveImageBlob(mask.blob, filename, 'Mask')) noteRegionsWithoutMesh(mask.withoutMesh);
+  } catch (e) { reportSaveError(e, 'mask'); }
+}
 
-    const url  = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href     = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showToast('Image download started.', 'success');
-  } catch (e) {
-    if (e?.name === 'AbortError') { showToast('Save cancelled.', 'info'); return; }
-    console.error(e);
-    showToast('Failed to save image.', 'error');
+function noteRegionsWithoutMesh(names) {
+  if (!names.length) return;
+  const list = names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+  showToast(`No mesh, so all white in the mask: ${list}`, 'info');
+}
+
+function reportSaveError(e, what) {
+  if (e?.name === 'AbortError') { showToast('Save cancelled.', 'info'); return; }
+  console.error(e);
+  showToast(`Failed to save ${what}.`, 'error');
+}
+
+/** Hand `blob` to the host page, a save dialog or a download. False if cancelled. */
+async function saveImageBlob(blob, filename, what) {
+  const sink = platform.downloadSink();
+  if (sink) { sink(filename, blob); showToast(`${what} saved.`, 'success'); return true; }
+
+  // platform.js branches browser (File System Access API) vs pywebview
+  // (native save dialog and grant write) — see D1's revised split.
+  const hasNativeDialog = isPywebviewDesktop() || typeof window.showSaveFilePicker === 'function';
+  if (hasNativeDialog) {
+    const saved = await platform.saveFileWithDialog(filename, blob);
+    if (saved) { showToast(`${what} saved.`, 'success'); return true; }
+    showToast('Cancelled', 'info'); // matches old ui/js/extract.js's "Cancelled"
+    return false;
   }
+
+  const url  = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href     = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast(`${what} download started.`, 'success');
+  return true;
 }

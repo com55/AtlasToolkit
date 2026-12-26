@@ -213,6 +213,42 @@ class AtlasProcessor:
             if composite is not None:
                 self._raster.dispose(composite)
 
+    def has_mesh(self, name: str) -> bool:
+        return self._mesh_available_for(name) is not None
+
+    def get_mask_image(self, names: list[str], force_resize: bool = False) -> ImageHandle | None:
+        """White where get_preview_image() with Mesh Cropping can keep pixels,
+        transparent elsewhere, at that image's size: the union of the regions'
+        meshes. Ignores the Mesh Cropping toggle. A region without a mesh is
+        never cropped, so its whole canvas is white."""
+        sized = []
+        for name in names:
+            region = self.regions.get(name)
+            source = None if region is None else self.get_page_image(region.page_filename)
+            if source is not None:
+                sized.append((name, extracted_canvas_size(region, *self._page_scale(region, source))))
+        if not sized:
+            return None
+        frame = preview_composite_frame([size for _, size in sized], force_resize)
+        inside = np.zeros((frame["height"], frame["width"]), bool)
+        for name, (w, h) in sized:
+            if frame["scale"]:
+                w, h = frame["width"], frame["height"]
+            if not (w and h):
+                continue
+            geometry = self._mesh_available_for(name)
+            if geometry is None:
+                inside[:h, :w] = True
+                continue
+            mask = self._raster.rasterize_mesh_mask(geometry["uvs"], geometry["triangles"], w, h)
+            try:
+                inside[:h, :w] |= np.asarray(self._raster.read_alpha_mask(mask), dtype=bool).reshape(h, w)
+            finally:
+                self._raster.dispose(mask)
+        pixels = np.full((*inside.shape, 4), 255, np.uint8)
+        pixels[..., 3] = inside * np.uint8(255)
+        return self._raster.from_pixels(frame["width"], frame["height"], pixels.tobytes())
+
     def _resized(self, name: str, image: ImageHandle, frame: dict, premultiplied: bool) -> ImageHandle:
         """The region's unmasked `image` at the frame's size. Page images are
         never written to, so page handle + region name identify its pixels."""

@@ -376,7 +376,8 @@ export function updateModifyPreview(names) {
 }
 
 /**
- * "Save Image" is enabled whenever the preview actually shows an image
+ * "Save Image" is enabled whenever the preview actually shows an image,
+ * "Mask" when there is mesh data too
  * (mirrors the Python app's updateButtons logic in ui/js/preview.js).
  */
 export function updateSaveMergedButton() {
@@ -387,6 +388,13 @@ export function updateSaveMergedButton() {
     previewImg.naturalWidth > 0 &&
     previewImg.naturalHeight > 0;
   btn.disabled = !hasPreview;
+
+  const mask = document.getElementById('btn-mask');
+  const {available} = AtlasAPI.get_mesh_mask_state();
+  mask.disabled = !hasPreview || !available;
+  mask.dataset.help = available
+    ? "Save or copy the area you can edit as a PNG: white inside the selected regions' meshes, transparent outside. Same size as Save Image."
+    : 'Requires a usable .skel file with mesh attachments.';
 }
 
 // ─── Pan & Zoom ───────────────────────────────────────────────────────────────

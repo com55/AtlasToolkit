@@ -587,6 +587,22 @@ class SpineAtlas:
             image = self._session.get_preview_image(keys, force_resize)
         return _from_page(image, alpha_mode, self._key_pma(keys[0]))
 
+    def extract_mask(self, names: str | list[str], *, force_resize: bool = False) -> Image.Image:
+        """The area extract_composite(names, mesh_crop=True) keeps, as an RGBA
+        image of the same size: opaque white inside the regions' meshes,
+        transparent outside, hard-edged. Several regions give the union of
+        their meshes. A region without a mesh is never cropped, so its whole
+        canvas is white. Raises SkeletonUnavailable without mesh data."""
+        wanted = [names] if isinstance(names, str) else list(names)
+        if not wanted:
+            raise TypeError("extract_mask() needs at least one region name")
+        keys = [self._built_key(name) for name in wanted]
+        self._require_mesh()
+        return self._session.get_mask_image(keys, force_resize)
+
+    def _app_names_without_mesh(self, names: list[str]) -> list[str]:
+        return [name for name in names if not self._session.has_mesh(self._built_key(name))]
+
     def _page_pma(self, filename: str) -> bool:
         """The pma flag of the first page named `filename`, as AtlasModifier.pma reads it."""
         return next(page.pma for page in self._document.pages if page.filename == filename)

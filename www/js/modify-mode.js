@@ -300,6 +300,7 @@ export function updateMeshCroppingUI() {
 
   document.getElementById('chk-mesh-mask').disabled = !available;
   updateMeshHullUI();
+  updateSaveMergedButton();
 
   // Always shown; a .skel attaches to an open atlas, so it waits for one.
   const btn = document.getElementById('btn-pick-skel');

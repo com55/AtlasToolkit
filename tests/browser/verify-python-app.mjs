@@ -952,6 +952,51 @@ try {
     (await window.__appModule('modify-mode')).updateMeshCroppingUI();
   }, skeletonBytes);
   if (!await pendingPage.locator('#chk-mesh-hull').isEnabled()) throw new Error('Late skeleton did not enable silhouettes');
+  // The Mask menu needs a preview and mesh data; its PNG has the preview's size.
+  if (!await pendingPage.locator('#btn-mask').isDisabled()) throw new Error('Mask menu enabled without a selection');
+  await pendingPage.locator('.region-item[data-label="mesh_a"]').click();
+  await pendingPage.locator('#btn-mask:not([disabled])').waitFor({timeout: 10000});
+  await pendingPage.evaluate(() => { window.showSaveFilePicker = undefined; });
+  const maskDownload = pendingPage.waitForEvent('download');
+  await pendingPage.locator('#btn-mask').click();
+  await pendingPage.locator('#btn-export-mask').click(); // fails if the app bar clips the menu
+  if (await pendingPage.locator('#mask-menu').isVisible()) throw new Error('Mask menu stayed open after a choice');
+  const maskFile = await maskDownload;
+  if (maskFile.suggestedFilename() !== 'mesh_a_mask.png') throw new Error('Mask filename ' + maskFile.suggestedFilename());
+  const mask = await pendingPage.evaluate(async bytes => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type: 'image/png'}));
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const px = ctx.getImageData(0, 0, image.width, image.height).data;
+    const alphas = [...px].filter((_, i) => i % 4 === 3);
+    return {width: image.width, height: image.height, inside: alphas.filter(a => a === 255).length, partial: alphas.filter(a => a !== 0 && a !== 255).length};
+  }, [...fs.readFileSync(await maskFile.path())]);
+  await pendingPage.evaluate(() => {
+    navigator.clipboard.write = async items => { window.__copiedMask = [...new Uint8Array(await (await items[0].getType('image/png')).arrayBuffer())]; };
+  });
+  await pendingPage.locator('#btn-mask').click();
+  await pendingPage.locator('#btn-copy-mask').click();
+  await pendingPage.waitForFunction(() => window.__copiedMask, null, {polling: 500, timeout: 10000});
+  if ((await pendingPage.evaluate(() => window.__copiedMask)).join() !== [...fs.readFileSync(await maskFile.path())].join()) throw new Error('Copy Mask differs from Export Mask');
+  await pendingPage.locator('#btn-mask').click();
+  await pendingPage.keyboard.press('Escape');
+  if (await pendingPage.locator('#mask-menu').isVisible()) throw new Error('Escape left the Mask menu open');
+  // The right-click menu has the same two, and stays on screen in the corner.
+  await pendingPage.evaluate(() => { window.__copiedMask = null; });
+  const previewBox = await pendingPage.locator('#preview-container').boundingBox();
+  await pendingPage.mouse.click(previewBox.x + previewBox.width - 12, previewBox.y + previewBox.height - 12, {button: 'right'});
+  const menuBox = await pendingPage.locator('#context-menu').boundingBox();
+  const view = await pendingPage.evaluate(() => [innerWidth, innerHeight]);
+  if (menuBox.x + menuBox.width > view[0] || menuBox.y + menuBox.height > view[1]) throw new Error('Right-click menu off screen');
+  await pendingPage.locator('#context-menu .mask-item', {hasText: 'Copy Mask'}).click();
+  await pendingPage.waitForFunction(() => window.__copiedMask, null, {polling: 500, timeout: 10000});
+  if (await pendingPage.locator('#context-menu').isVisible()) throw new Error('Right-click menu stayed open after a choice');
+  await pendingPage.evaluate(() => { document.getElementById('btn-mask').disabled = true; });
+  await pendingPage.locator('#preview-container').click({button: 'right'});
+  if (await pendingPage.locator('#context-menu .mask-item:disabled').count() !== 2) throw new Error('Right-click mask items enabled without a mask');
+  await pendingPage.keyboard.press('Escape');
+  await pendingPage.evaluate(() => { document.getElementById('btn-mask').disabled = false; });
+  if (mask.width !== 8 || mask.height !== 8 || !mask.inside || mask.partial) throw new Error('Mask pixels ' + JSON.stringify(mask));
   await pendingPage.locator('#mode-modify').click();
   await waitForEdit(pendingPage);
   await pendingPage.locator('#btn-add-region').click();
@@ -998,7 +1043,7 @@ try {
   await pendingPage.locator('#preview-img').evaluate(async img => { await img.decode(); if (!img.naturalWidth || !img.naturalHeight) throw new Error('Edit skeleton preview empty'); });
   if (!await pendingPage.locator('#chk-mesh-hull').isEnabled()) throw new Error('Edit skeleton mesh state unavailable');
   await pendingPage.close();
-  console.log('PASS pending Add/Modify UI, Auto/chosen page, single-page selector hidden, late skeleton, polygon locks, skeleton during Edit rebuild');
+  console.log('PASS pending Add/Modify UI, Auto/chosen page, single-page selector hidden, late skeleton, Mask menu (export, copy), polygon locks, skeleton during Edit rebuild');
 
 
   // Portrait phone: the split opens fitted to the start card (no remembered
