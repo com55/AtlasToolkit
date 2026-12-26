@@ -6,4 +6,4 @@ spine-atlas-toolkit is licensed under the Apache License 2.0 (see `LICENSE` and 
 |---|---|---|
 | NumPy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://github.com/numpy/numpy |
 | Pillow | MIT-CMU | https://github.com/python-pillow/Pillow |
-| skel-mesh-parser | Apache-2.0 | https://github.com/com55/skel-mesh-parser |
+| spine-skeleton-toolkit | Apache-2.0 | https://github.com/com55/spine-skeleton-toolkit |

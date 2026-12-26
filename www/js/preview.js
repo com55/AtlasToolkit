@@ -233,8 +233,9 @@ export function clearOverlay() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
-// View Mode preview only. Both a click and a held mouse/touch wait 100ms
-// from the last selection change. Releasing the pointer restarts that wait.
+// View Mode preview only. A selection change after a quiet spell shows at
+// once; further ones (dragging, held keys) wait 100ms from the last change.
+// Releasing the pointer restarts that wait.
 const VIEW_PREVIEW_DEBOUNCE_MS = 100;
 const VIEW_PREVIEW_HELD_DEBOUNCE_MS = 100;
 
@@ -243,6 +244,7 @@ let previewTimer = null;
 let previewGeneration = 0;
 let pendingRegions = null;
 let settlePreview = null;
+let lastPreviewRequest = -Infinity;
 
 export function setViewPreviewPointerHeld(held) {
   const was = viewPointerHeld;
@@ -349,6 +351,10 @@ async function runViewPreview(regions, gen) {
 }
 
 export function updatePreview(regions) {
+  const now = performance.now();
+  const quiet = now - lastPreviewRequest > VIEW_PREVIEW_DEBOUNCE_MS;
+  lastPreviewRequest = now;
+  if (quiet && !previewTimer) return armViewPreview(regions, 0);
   return armViewPreview(
     regions,
     viewPointerHeld ? VIEW_PREVIEW_HELD_DEBOUNCE_MS : VIEW_PREVIEW_DEBOUNCE_MS,

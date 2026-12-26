@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "packages" / "spine-atlas-toolkit"
 PYODIDE_VERSION = "314.0.7"
 PYODIDE_URL = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
-PARSER_URL = "https://github.com/com55/skel-mesh-parser.git"
-PARSER_TAG = "py-v0.3.0"
+SKELETON_URL = "https://github.com/com55/spine-skeleton-toolkit.git"
+SKELETON_TAG = "v0.1.0"
 NOTICE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
 IMPORT_RE = re.compile(
     r"\b(?:export\s+[^;\"\']*?\bfrom\s*|import\s*(?:\(\s*|(?:[^;'\"()]*?\bfrom\s*)?))[\"']([^\"']+)[\"']"
@@ -126,18 +126,43 @@ def build_app_wheel(output: Path) -> Path:
 
 
 def build_project_wheels(cache: Path) -> dict[str, Path]:
-    """Build the local engine and the shallow-cloned, pinned parser."""
-    parser_source = cache / f"skel-mesh-parser-{PARSER_TAG}"
-    if not parser_source.exists():
+    """Build the local engine and the shallow-cloned, pinned skeleton reader."""
+    skeleton_source = cache / f"spine-skeleton-toolkit-{SKELETON_TAG}"
+    if not skeleton_source.exists():
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--branch", PARSER_TAG,
-             PARSER_URL, str(parser_source)], check=True,
+            ["git", "clone", "--depth", "1", "--branch", SKELETON_TAG,
+             SKELETON_URL, str(skeleton_source)], check=True,
         )
     return {
         "spine_atlas_toolkit": build_wheel(LIBRARY, cache / "atlas-wheel"),
         "atlas_toolkit_app": build_app_wheel(cache / "app-wheel"),
-        "skel_mesh_parser": build_wheel(parser_source, cache / "parser-wheel"),
+        "spine_skeleton_toolkit": build_wheel(skeleton_source, cache / "skeleton-wheel"),
     }
+
+
+def precompile(archives: list[Path], pyodide: Path, cache: Path) -> list[Path]:
+    """The archives with their Python sources compiled to bytecode by the
+    pinned Pyodide (under Node). Browsers would otherwise compile them again
+    on every engine start, which took most of it. Results are cached by
+    content, so an unchanged archive keeps its bytes."""
+    script = ROOT / "scripts/precompile_python.mjs"
+    results, missing = [], {}
+    for archive in archives:
+        digest = hashlib.sha256(PYODIDE_VERSION.encode() + script.read_bytes() + archive.read_bytes())
+        result = cache / digest.hexdigest()[:16] / archive.name
+        results.append(result)
+        if not result.is_file():
+            missing[archive] = result
+    if missing:
+        work = cache / "work"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        subprocess.run(["node", str(script), str(pyodide), str(work), *map(str, missing)], check=True)
+        for archive, result in missing.items():
+            result.parent.mkdir(exist_ok=True)
+            os.replace(work / archive.name, result)
+        work.rmdir()
+    return results
 
 
 def prepare_output(out: Path) -> None:
@@ -273,9 +298,14 @@ def main() -> int:
     if args.target == "desktop":
         assemble_desktop(out)
     else:
-        runtime = download_runtime(cache / "pyodide" / PYODIDE_VERSION)
+        pyodide = cache / "pyodide" / PYODIDE_VERSION
+        runtime = download_runtime(pyodide)
         wheels = build_project_wheels(cache)
-        assemble_site(out, runtime, wheels)
+        wheels.update({path.name.split("-")[0]: path for path in runtime if path.suffix == ".whl"})
+        sources = [path for path in runtime if path.suffix == ".zip"]
+        compiled = precompile([*sources, *wheels.values()], pyodide, cache / "precompiled")
+        runtime = [path for path in runtime if path.suffix not in (".whl", ".zip")] + compiled[:len(sources)]
+        assemble_site(out, runtime, dict(zip(wheels, compiled[len(sources):])))
     offenders = import_offenders(out)
     if offenders:
         print("Missing relative imports:")

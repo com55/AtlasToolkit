@@ -198,7 +198,7 @@ class AtlasProcessor:
                     self._mask_to_mesh(name, image)
                     self._raster.paste(composite, image, 0, 0, premultiplied=False)
                     continue
-                resized = self._raster.resize_lanczos(image, frame["width"], frame["height"], premultiplied=False)
+                resized = self._resized(name, image, frame, premultiplied=False)
                 try:
                     self._mask_to_mesh(name, resized)
                     self._raster.paste(composite, resized, 0, 0, premultiplied=False)
@@ -213,6 +213,14 @@ class AtlasProcessor:
             if composite is not None:
                 self._raster.dispose(composite)
 
+    def _resized(self, name: str, image: ImageHandle, frame: dict, premultiplied: bool) -> ImageHandle:
+        """The region's unmasked `image` at the frame's size. Page images are
+        never written to, so page handle + region name identify its pixels."""
+        page = self.get_page_image(self.regions[name].page_filename)
+        return self._raster.resize_lanczos(
+            image, frame["width"], frame["height"], premultiplied=premultiplied, cache_key=(page, name),
+        )
+
     def _premultiplied_stack(self, images: list[ImageHandle], names: list[str], frame: dict) -> ImageHandle:
         """Premultiplied over, bottom first, for regions that all live on pma
         pages (spec 2026-10-21 §3.7, 2026-10-26 §3.3). Every image is masked
@@ -224,7 +232,7 @@ class AtlasProcessor:
         for image, name in zip(reversed(images), reversed(names)):
             w, h = self._raster.size(image)
             if frame["scale"] and (w, h) != (width, height):
-                resized = self._raster.resize_lanczos(image, width, height, premultiplied=True)
+                resized = self._resized(name, image, frame, premultiplied=True)
                 try:
                     self._mask_to_mesh(name, resized)
                     w, h = width, height

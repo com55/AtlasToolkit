@@ -37,7 +37,9 @@ let _currentAtlasFilename = '', _currentAtlasDirectory = '', _lastSaveHandle = n
 let _meshMaskEnabled = true;
 let _forcedResizing = false, _meshHullEnabled = false;
 let _loadEpoch = 0, _skelEpoch = 0;
-const _previewCache = new PreviewCache(24), _hulls = new Map();
+// Previews are uncompressed (about 22 MB for a 2000x2800 image).
+const PREVIEW_CACHE_BYTES = 128 * 1024 * 1024;
+const _previewCache = new PreviewCache(24, PREVIEW_CACHE_BYTES), _hulls = new Map();
 // Pixels behind cached previews (key -> {url, raster}), for desktop Copy
 // image. An entry is valid only while the preview cache still owns its URL.
 const _rasters = new Map(), RASTER_CACHE_BYTES = 64 * 1024 * 1024;
@@ -662,8 +664,8 @@ export const AtlasAPI = {
       const raster = await callHost('preview', [names, _meshMaskEnabled && _state.mesh.available, _forcedResizing, true, _state.settings.alpha], {coalesce: 'preview'});
       if (!raster) return null;
       const url = await rasterToUrl(raster);
-      _previewCache.set(key, url);
-      _rasters.set(key, {url, raster: {width: raster.width, height: raster.height, rgba: raster.rgba}});
+      _previewCache.set(key, url, raster.rgba.byteLength);
+      if (isPywebviewDesktop()) _rasters.set(key, {url, raster: {width: raster.width, height: raster.height, rgba: raster.rgba}});
       let bytes = 0;
       for (const [cachedKey, entry] of [..._rasters].reverse()) {
         if (!_previewCache.owns(entry.url)) { _rasters.delete(cachedKey); continue; }

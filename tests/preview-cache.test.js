@@ -169,3 +169,19 @@ test('PreviewCache.set is allowed during withBusy so get_preview can cache the c
   });
   cache.invalidateAll();
 });
+
+test('byte limit evicts the oldest previews but always keeps the newest', () => {
+  const cache = new PreviewCache(24, 100);
+  const [a, b, c, d] = [blobUrl(), blobUrl(), blobUrl(), blobUrl()];
+  cache.set('a', a, 40);
+  cache.set('b', b, 40);
+  cache.get('a'); // now b is the least recently used
+  cache.set('c', c, 40);
+  assert.equal(cache.owns(b), false);
+  assert.equal(cache.owns(a) && cache.owns(c), true);
+  cache.set('d', d, 500);
+  assert.deepEqual([a, c, d].map(url => cache.owns(url)), [false, false, true]);
+  cache.set('a', a, 1); // evicted bytes no longer count, the big one still does
+  assert.deepEqual([a, d].map(url => cache.owns(url)), [true, false]);
+  cache.invalidateAll();
+});

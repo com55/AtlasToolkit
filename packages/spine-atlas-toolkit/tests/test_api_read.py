@@ -156,7 +156,7 @@ def test_extract_to_files(tmp_path):
 
 
 def test_skeleton_reasons_and_mesh_crop(monkeypatch):
-    from skel_mesh_parser import UnsupportedVersionError
+    from spine_skeleton_toolkit import UnsupportedVersionError
 
     assert SpineAtlas.load(ATLAS, page())._mesh_reason == "none"
     with pytest.raises(SkeletonUnavailable) as info:

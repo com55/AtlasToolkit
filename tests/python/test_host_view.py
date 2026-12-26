@@ -155,6 +155,44 @@ def test_selection_order_force_resize_and_png_match_engine():
         assert saved.size == expected.size and saved.tobytes() == expected.tobytes()
 
 
+def test_skeleton_draw_order_stacks_preview_save_and_modify(monkeypatch):
+    monkeypatch.setattr(api, "_parse_skeleton", lambda data: {"attachments": {}, "draw_order": {"a": 0, "b": 1}})
+    text, pages = one_page()
+    atlas = SpineAtlas.load(text, {n: decode(b) for n, b in pages.items()})
+    front_b, front_a = (atlas.extract_composite(names, force_resize=True) for names in (["b", "a"], ["a", "b"]))
+    assert front_b.tobytes() != front_a.tobytes()
+    host = AppHost()
+    host.load("x.atlas", text, pages, None, None)
+    assert host.preview(["a", "b"], False, True, False, "straight")["rgba"] == front_a.tobytes()
+    host.set_skeleton("x.skel", b"synthetic")
+    assert host.preview(["a", "b"], False, True, False, "straight")["rgba"] == front_b.tobytes()
+    assert decode(host.save_image(["a", "b"], False, True, "straight")).tobytes() == front_b.tobytes()
+    stacked = []
+    monkeypatch.setattr(SpineAtlas, "replace_composite", lambda self, names, image, alpha_mode=None: stacked.append(names))
+    host.enter_edit()
+    host.modify(["a", "b"], next(iter(pages.values())), "straight")
+    assert stacked == [["b", "a"]]
+
+
+def test_save_reuses_the_last_preview_until_something_changes(monkeypatch):
+    host, _ = loaded()
+    runs = []
+    real = SpineAtlas.extract_composite
+    monkeypatch.setattr(SpineAtlas, "extract_composite", lambda self, *a, **k: runs.append(1) or real(self, *a, **k))
+    preview = host.preview(["a", "b"], False, True, True, "straight")
+    assert decode(host.save_image(["a", "b"], False, True, "straight")).tobytes() == preview["rgba"]
+    assert len(runs) == 1
+    host.save_image(["a", "b"], False, False, "straight")
+    host.save_image(["a"], False, False, "straight")
+    assert len(runs) == 3
+    host.set_skeleton("x.skel", b"broken")
+    host.save_image(["a"], False, False, "straight")
+    text, pages = one_page()
+    host.load("x.atlas", text, pages, None, None)
+    host.save_image(["a"], False, False, "straight")
+    assert len(runs) == 5
+
+
 def test_skeleton_state_hulls_and_load_replacement(monkeypatch):
     mesh = {"type": "Mesh", "uvs": [0, 0, 1, 0, 1, 1, 0, 1], "triangles": [0, 1, 2, 0, 2, 3], "hull_length": 4}
     monkeypatch.setattr(api, "_parse_skeleton", lambda data: {"attachments": {"a": mesh}})
@@ -332,6 +370,6 @@ def test_about_reports_the_library_runtime_and_loaded_packages():
     about = AppHost.about()
     assert about["library"] == spine_atlas_toolkit.__version__
     assert about["runtime"] == {"name": "Python", "version": platform.python_version()}
-    assert {"NumPy", "Pillow", "skel-mesh-parser"} <= set(about["components"])
-    assert all(about["components"][name] for name in ("NumPy", "Pillow", "skel-mesh-parser"))
+    assert {"NumPy", "Pillow", "spine-skeleton-toolkit"} <= set(about["components"])
+    assert all(about["components"][name] for name in ("NumPy", "Pillow", "spine-skeleton-toolkit"))
     assert json.loads(wire.call(AppHost(), "about", "[]", [])[0])["value"] == about

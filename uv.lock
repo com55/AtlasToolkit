@@ -668,18 +668,13 @@ wheels = [
 ]
 
 [[package]]
-name = "skel-mesh-parser"
-version = "0.3.0"
-source = { git = "https://github.com/com55/skel-mesh-parser.git?tag=py-v0.3.0#12e09427f751eaaba6f54b04ff6ef5abe39f2de5" }
-
-[[package]]
 name = "spine-atlas-toolkit"
 source = { editable = "packages/spine-atlas-toolkit" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow" },
-    { name = "skel-mesh-parser" },
+    { name = "spine-skeleton-toolkit" },
 ]
 
 [package.dev-dependencies]
@@ -691,11 +686,20 @@ dev = [
 requires-dist = [
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pillow", specifier = ">=10.0,<13" },
-    { name = "skel-mesh-parser", git = "https://github.com/com55/skel-mesh-parser.git?tag=py-v0.3.0" },
+    { name = "spine-skeleton-toolkit", specifier = ">=0.1.0,<0.2" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]
+
+[[package]]
+name = "spine-skeleton-toolkit"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e7/b1/a0bf12eba30502a4e23f38a64ef0bbe6ec4626e470bb959513f4f669a192/spine_skeleton_toolkit-0.1.0.tar.gz", hash = "sha256:4982266ec3b3248c4d9c3eb3a2ee7ecbae26310d48ac3740580444b0f5d30ebc", size = 29918, upload-time = "2026-12-23T06:20:35.539Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/87/f5/0ef426f4cc5a816b5198df57d98a1f04eb2bdf979ac5092f06532bfece4e/spine_skeleton_toolkit-0.1.0-py3-none-any.whl", hash = "sha256:de78291cbbc60800c3b2f2635416004c6fe1171a756f145ffc4782ac8c760eba", size = 31400, upload-time = "2026-12-23T06:20:34.557Z" },
+]
 
 [[package]]
 name = "typing-extensions"

@@ -20,9 +20,11 @@ export function packSignature(nestEnabled, gapDistance, meshAware) {
 }
 
 export class PreviewCache {
-  constructor(maxSize = 24) {
+  constructor(maxSize = 24, maxBytes = Infinity) {
     this.maxSize = maxSize;
+    this.maxBytes = maxBytes;
     this._map = new Map(); // key -> blob: URL, insertion order = LRU
+    this._bytes = new Map(); // blob: URL -> size given to set()
   }
 
   has(key) {
@@ -37,14 +39,17 @@ export class PreviewCache {
     return url;
   }
 
-  set(key, url) {
+  /** Keep `url` (of `bytes` size), dropping the least recently used entries
+   *  past either limit. The entry just stored always stays. */
+  set(key, url, bytes = 0) {
     if (this._map.has(key)) {
       const prev = this._map.get(key);
       this._map.delete(key);
       if (prev && prev !== url) this._revoke(prev);
     }
     this._map.set(key, url);
-    while (this._map.size > this.maxSize) {
+    this._bytes.set(url, bytes);
+    while (this._map.size > this.maxSize || (this._map.size > 1 && this._totalBytes() > this.maxBytes)) {
       const oldest = this._map.keys().next().value;
       const evicted = this._map.get(oldest);
       this._map.delete(oldest);
@@ -65,7 +70,14 @@ export class PreviewCache {
     this._map.clear();
   }
 
+  _totalBytes() {
+    let total = 0;
+    for (const size of this._bytes.values()) total += size;
+    return total;
+  }
+
   _revoke(url) {
+    this._bytes.delete(url);
     if (url && String(url).startsWith('blob:')) {
       try { URL.revokeObjectURL(url); } catch { /* already revoked */ }
     }

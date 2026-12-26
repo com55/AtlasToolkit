@@ -10,7 +10,7 @@ atlases (`.atlas` + page PNGs) from Python. This is the engine of the
 pip install spine-atlas-toolkit
 ```
 
-Python 3.11 or later. Dependencies: NumPy, Pillow and `skel-mesh-parser`.
+Python 3.11 or later. Dependencies: NumPy, Pillow and `spine-skeleton-toolkit`.
 
 ```python
 import spine_atlas_toolkit as sat
@@ -145,7 +145,8 @@ are keyword-only; `alpha_mode` is `None`, `"straight"` or `"premultiplied"`
 | `extract_all(*, mesh_crop=False, alpha_mode=None)` | `{name: image}` for every region. |
 | `extract_to(names, path, *, mesh_crop=False, alpha_mode=None)` | Save as PNG: one name to the file `path`, a list into the folder `path`. |
 | `extract_all_to(directory, *, mesh_crop=False, alpha_mode=None)` | Save every region as a PNG into `directory`. |
-| `extract_composite(names, *, force_resize=False, mesh_crop=False, alpha_mode=None)` | Several regions stacked into one image; `force_resize` scales them to the largest one. |
+| `extract_composite(names, *, force_resize=False, mesh_crop=False, alpha_mode=None)` | Several regions stacked into one image; `force_resize` scales them to the largest one. Earlier names are on top. |
+| `stacking_order(names)` | `names` sorted front to back by the skeleton's setup-pose draw order, ready for `extract_composite()` and `replace_composite()`. Names no slot draws go last; without a skeleton the order stays. |
 | `extract_composite_to(names, path, *, force_resize=False, mesh_crop=False, alpha_mode=None)` | Save `extract_composite()` as a PNG. |
 
 **Edit** (recorded until `build()` / `save()`)

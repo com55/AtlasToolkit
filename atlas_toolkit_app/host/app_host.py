@@ -48,6 +48,7 @@ class AppHost:
 
     def __init__(self):
         self._atlas = None
+        self._composite = None  # (arguments, image) of the last _stacked()
         self._atlas_name = None
         self._skeleton_name = None
         self._skeleton = None
@@ -187,13 +188,13 @@ class AppHost:
 
         import numpy
         import PIL
-        import skel_mesh_parser
         import spine_atlas_toolkit
+        import spine_skeleton_toolkit
 
         components = {
             "NumPy": numpy.__version__,
             "Pillow": PIL.__version__,
-            "skel-mesh-parser": _package_version(skel_mesh_parser, "skel-mesh-parser"),
+            "spine-skeleton-toolkit": _package_version(spine_skeleton_toolkit, "spine-skeleton-toolkit"),
         }
         if sys.platform == "emscripten":
             import pyodide
@@ -271,6 +272,7 @@ class AppHost:
         page_names = self.required_pages(atlas_text)
         all_pma = all(atlas.page_is_pma(page) for page in page_names)
         self._atlas = atlas
+        self._composite = None
         self._packed = None
         self._revision += 1
         self._page_names = page_names
@@ -283,6 +285,7 @@ class AppHost:
 
     def set_skeleton(self, name: str, data: bytes) -> dict:
         atlas = self._require_atlas()
+        self._composite = None
         previous = self._skeleton
         if self._packed is not None:
             try:
@@ -308,12 +311,7 @@ class AppHost:
         atlas = self._require_atlas()
         if not names:
             raise ValueError("preview needs at least one region name")
-        labels = self._labels(names)
-        image = atlas.extract_composite(
-            labels, force_resize=force_resize,
-            mesh_crop=mesh_crop and atlas.mesh_unavailable_reason is None,
-            alpha_mode=self._alpha_mode(alpha),
-        )
+        labels, image = self._stacked(names, mesh_crop, force_resize, alpha)
         if image.width == 0 or image.height == 0:
             return None
         return {
@@ -341,15 +339,26 @@ class AppHost:
         ]
 
     def save_image(self, names, mesh_crop, force_resize, alpha) -> bytes | None:
-        atlas = self._require_atlas()
-        image = atlas.extract_composite(
-            self._labels(names), force_resize=force_resize,
-            mesh_crop=mesh_crop and atlas.mesh_unavailable_reason is None,
-            alpha_mode=self._alpha_mode(alpha),
-        )
+        _, image = self._stacked(names, mesh_crop, force_resize, alpha)
         if image.width == 0 or image.height == 0:
             return None
         return _png(image, EXPORT_PNG_LEVEL)
+
+    def _stacked(self, names: list[str], mesh_crop: bool, force_resize: bool, alpha: str) -> tuple[list[str], Image.Image]:
+        """The labels of `names` front to back in Spine's draw order, and their
+        composite. The last one is kept, so Save and Copy reuse the preview's."""
+        atlas = self._require_atlas()
+        labels = atlas.stacking_order(self._labels(names))
+        arguments = (
+            tuple(labels), force_resize, mesh_crop and atlas.mesh_unavailable_reason is None,
+            self._alpha_mode(alpha),
+        )
+        if self._composite is None or self._composite[0] != arguments:
+            self._composite = None  # free it before the next one is made
+            _, force, mesh, mode = arguments
+            image = atlas.extract_composite(labels, force_resize=force, mesh_crop=mesh, alpha_mode=mode)
+            self._composite = (arguments, image)
+        return labels, self._composite[1]
 
     def _labels(self, keys: list[str]) -> list[str]:
         labels = {view.key: view.label for view in self._require_atlas()._app_region_views()}
@@ -434,7 +443,7 @@ class AppHost:
             if len(labels) == 1:
                 atlas.replace({labels[0]: picture}, alpha_mode=mode)
             else:
-                atlas.replace_composite(labels, picture, alpha_mode=mode)
+                atlas.replace_composite(atlas.stacking_order(labels), picture, alpha_mode=mode)
         return self._edit(operation)
 
     def add(self, name: str, image: bytes, page: str | None, alpha: str) -> dict:

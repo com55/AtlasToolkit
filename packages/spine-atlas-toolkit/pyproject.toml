@@ -19,7 +19,7 @@ classifiers = [
 dependencies = [
     "numpy>=2.4.6",
     "pillow>=10.0,<13",
-    "skel-mesh-parser>=0.3.0,<0.4",
+    "spine-skeleton-toolkit>=0.1.0,<0.2",
 ]
 
 [project.urls]
@@ -37,11 +37,6 @@ packages = ["spine_atlas_toolkit"]
 
 [tool.hatch.build.targets.sdist]
 include = ["spine_atlas_toolkit", "README.md", "CHANGELOG.md"]
-
-# Development resolves the parser from its git tag; the published metadata
-# only says skel-mesh-parser>=0.3.0,<0.4 (from PyPI).
-[tool.uv.sources]
-skel-mesh-parser = { git = "https://github.com/com55/skel-mesh-parser.git", tag = "py-v0.3.0" }
 
 [dependency-groups]
 dev = [

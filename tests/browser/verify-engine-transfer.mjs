@@ -21,7 +21,9 @@ const check = (label, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); 
 
 const { loadPyodide } = await import(pathToFileURL(path.join(PYODIDE, 'pyodide.mjs')).href);
 const pyodide = await loadPyodide({ indexURL: PYODIDE + path.sep });
-await pyodide.loadPackage(['numpy']);
+const WHEELS = path.join(ROOT, 'dist/web/wheels');
+const numpyWheel = fs.readdirSync(WHEELS).find(name => name.startsWith('numpy-'));
+pyodide.unpackArchive(new Uint8Array(fs.readFileSync(path.join(WHEELS, numpyWheel))), 'wheel');
 pyodide.runPython(`
 import json
 import numpy as np

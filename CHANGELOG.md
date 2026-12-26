@@ -5,6 +5,24 @@ tags and the [GitHub Releases](https://github.com/com55/AtlasToolkit/releases),
 which carry the full notes and screenshots. The `spine-atlas-toolkit` library
 has its own [changelog](packages/spine-atlas-toolkit/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+- With a .skel loaded, regions previewed, saved, copied or modified together
+  are stacked in Spine's draw order (setup pose) instead of the atlas's
+  order. Regions the skeleton does not use go behind the others; those of
+  one slot, such as face expressions, keep the atlas's order.
+- Forced Resizing reuses regions it already resized: selecting them again,
+  switching Mesh Cropping, Save and Copy are much faster after the first
+  preview.
+- .skel files are read with spine-skeleton-toolkit.
+- Web app: the engine starts about three times faster. Its Python code is
+  now compiled when the site is built, not on every visit.
+- View Mode previews appear sooner, most of all with Forced Resizing (with or
+  without Mesh Cropping). The pixels are the same, and Save and Copy still
+  give a PNG. The first click shows its preview at once; only quick
+  repeated changes wait.
+
 ## [1.1.0] - 2026-11-25 - app
 
 App only; the library is unchanged.

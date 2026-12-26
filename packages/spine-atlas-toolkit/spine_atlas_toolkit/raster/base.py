@@ -163,7 +163,10 @@ class RasterBackend(Protocol):
         GPU-readback bug; it does not apply to Pillow and is not ported --
         a single get_pixels call is sufficient."""
 
-    def resize_lanczos(self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False) -> ImageHandle:
+    def resize_lanczos(
+        self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False,
+        cache_key: tuple | None = None,
+    ) -> ImageHandle:
         """New width x height image. With premultiplied=False (straight):
         Lanczos-3 resample in premultiplied alpha, byte-identical to
         lanczos-resize.js's CPU lanczosResizeRGBA (see raster/lanczos.py).
@@ -173,7 +176,12 @@ class RasterBackend(Protocol):
         handle's pixels are treated as already premultiplied and resized
         via lanczos_resize_premultiplied: no premultiply / un-premultiply,
         no a > 0.5 keep-mask, and filtered alpha above 255 scales all four
-        channels by 255/a before the half-up clamp."""
+        channels by 255/a before the half-up clamp.
+
+        `cache_key` lets the backend keep the result and return a new image
+        of it for the next call with the same key, size and mode, without
+        looking at `handle`: the caller promises that the key always stands
+        for the same pixels."""
 
     def adopt(self, native: object) -> ImageHandle:
         """Store a COPY of a backend-native in-memory image (a PIL.Image for

@@ -86,7 +86,7 @@ def test_set_skeleton_changes_mesh_state_and_keeps_edits():
     atlas = two_region_atlas()
     atlas.replace({"a": IMG})
     atlas.set_skeleton(b"not a skeleton")
-    assert atlas.mesh_unavailable_reason == "unsupported-version" and atlas.has_changes
+    assert atlas.mesh_unavailable_reason == "parse-error" and atlas.has_changes
     assert atlas._app_region_views()[0].modified
 
 

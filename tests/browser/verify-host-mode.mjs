@@ -108,6 +108,10 @@ try {
       : import('/js/' + name + '.js');
   });
   const page = await context.newPage();
+  // Hold the engine's start until the open-before-ready check below is done.
+  let releaseEngine;
+  const engineGate = new Promise(resolve => { releaseEngine = resolve; });
+  await context.route('**/wheels/manifest.json', async route => { await engineGate; await route.continue(); });
   page.setDefaultTimeout(120000);
   await page.goto(`${hostOrigin}/?app=${encodeURIComponent(appOrigin)}`);
   const frameOf = () => page.frames().find(f => f.url().startsWith(appOrigin));
@@ -146,6 +150,7 @@ try {
     && document.getElementById('busy-label').textContent === 'Preparing AtlasToolkit engine...'
     && !document.getElementById('busy-progress').classList.contains('hidden')
     && /^\d+%$/.test(document.getElementById('busy-progress').textContent.trim()), 30000);
+  releaseEngine();
   await page.waitForFunction(() => window.got('opened').length === 1 || window.got('open-failed').length > 0, null, {polling: 500, timeout: 120000});
   const opened = await page.evaluate(() => window.got('opened')[0]);
   if (!opened || opened.atlas !== 'hero.atlas') throw new Error('open failed: ' + JSON.stringify(await page.evaluate(() => window.__msgs)));

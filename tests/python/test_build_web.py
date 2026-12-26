@@ -172,8 +172,8 @@ def test_main_rejects_unsafe_output_before_downloading(tmp_path, monkeypatch):
     assert (tmp_path / "keep.txt").read_text() == "keep"
 
 
-def test_parser_cache_is_keyed_by_tag(tmp_path, monkeypatch):
-    source = tmp_path / f"skel-mesh-parser-{build_web.PARSER_TAG}"
+def test_skeleton_reader_cache_is_keyed_by_tag(tmp_path, monkeypatch):
+    source = tmp_path / f"spine-skeleton-toolkit-{build_web.SKELETON_TAG}"
     source.mkdir()
     built = []
 
@@ -405,3 +405,29 @@ def test_bundle_rejects_remaining_relative_import(bundled_root, monkeypatch, sta
         build_web.bundle_page(out)
     assert not (out / 'js/.app-bundle.js').exists()
     assert not (out / 'js/.app-bundle.js.map').exists()
+
+
+def test_precompile_runs_node_only_for_changed_archives(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/precompile_python.mjs").write_text("script")
+    monkeypatch.setattr(build_web, "ROOT", tmp_path)
+    one, two = tmp_path / "one.whl", tmp_path / "two.zip"
+    one.write_bytes(b"1")
+    two.write_bytes(b"2")
+    compiled = []
+
+    def node(command, check):
+        for archive in map(Path, command[4:]):
+            compiled.append(archive.name)
+            (Path(command[3]) / archive.name).write_bytes(b"pyc" + archive.read_bytes())
+
+    monkeypatch.setattr(build_web.subprocess, "run", node)
+    cache = tmp_path / "cache"
+    first = build_web.precompile([one, two], tmp_path, cache)
+    assert [path.read_bytes() for path in first] == [b"pyc1", b"pyc2"]
+    assert [path.name for path in first] == ["one.whl", "two.zip"]
+    assert build_web.precompile([one, two], tmp_path, cache) == first
+    assert compiled == ["one.whl", "two.zip"]
+    two.write_bytes(b"3")
+    assert build_web.precompile([one, two], tmp_path, cache)[1].read_bytes() == b"pyc3"
+    assert compiled == ["one.whl", "two.zip", "two.zip"]

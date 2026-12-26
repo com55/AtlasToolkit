@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from collections import OrderedDict
 
 import numpy as np
 from PIL import Image, ImageChops
@@ -27,6 +28,7 @@ def _without_metadata(img: Image.Image) -> Image.Image:
 
 
 _MESH_CACHE_MAX_BYTES = 64 * 1024 * 1024  # mask alpha bytes kept per backend
+_RESIZE_CACHE_MAX_BYTES = 128 * 1024 * 1024  # resized pixels kept per backend
 
 
 def _mesh_key(uvs: list[float], triangles: list[int], width: int, height: int) -> bytes:
@@ -125,7 +127,7 @@ def alpha_from_runs(
 ) -> np.ndarray:
     """Same result as alpha_from_dense for sparse crossings: sort the +-1
     events by flat position, sum them per position, and write each run of
-    equal winding with one np.repeat (1 byte per pixel, no int32 canvas).
+    non-zero winding with one uint8 running sum (no int32 canvas).
     An event at k == width lands on the next row's start; a row's events sum
     to zero, so it never leaks into that row."""
     total = width * height
@@ -139,10 +141,17 @@ def alpha_from_runs(
     weight = (key & 1) * 2 - 1
     first = np.flatnonzero(np.r_[True, position[1:] != position[:-1]])
     winding = np.cumsum(np.add.reduceat(weight, first))
-    lengths = np.diff(np.r_[np.int64(0), position[first], np.int64(total)]).astype(np.intp)
-    filled = np.r_[np.int64(0), winding] != 0
-    values = np.where(filled, np.uint8(255), np.uint8(0))
-    return np.repeat(values, lengths).reshape(height, width)
+    filled = winding != 0
+    before = np.r_[False, filled[:-1]]
+    # uint8 steps that a wrapping running sum turns into 0/255: +255 where a
+    # filled run starts, +1 where it ends.
+    out = np.zeros(total, dtype=np.uint8)
+    at = position[first]
+    on, off = at[filled & ~before], at[before & ~filled]
+    out[on] = 255
+    out[off[off < total]] = 1
+    np.add.accumulate(out, out=out)
+    return out.reshape(height, width)
 
 
 def _destination_in(dest_img: Image.Image, mask_img: Image.Image, premultiplied: bool) -> None:
@@ -167,6 +176,10 @@ class PillowRasterBackend:
         # it; a full cache stops taking entries rather than evicting.
         self._mesh_cache: dict[bytes, bytes] = {}
         self._mesh_cache_bytes = 0
+        # Results of resize_lanczos calls that gave a cache_key, least
+        # recently used first: (box, the pixels inside it).
+        self._resize_cache: OrderedDict[tuple, tuple[tuple[int, int, int, int], Image.Image]] = OrderedDict()
+        self._resize_cache_bytes = 0
 
     def _store(self, img: Image.Image) -> ImageHandle:
         # INVARIANT: never store an Image object that is already reachable
@@ -246,10 +259,37 @@ class PillowRasterBackend:
     def export(self, handle: ImageHandle) -> Image.Image:
         return self._images[handle].copy()
 
-    def resize_lanczos(self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False) -> ImageHandle:
+    def resize_lanczos(
+        self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False,
+        cache_key: tuple | None = None,
+    ) -> ImageHandle:
+        key = (cache_key, width, height, premultiplied)
+        if cache_key is not None and key in self._resize_cache:
+            self._resize_cache.move_to_end(key)
+            box, pixels = self._resize_cache[key]
+            image = Image.new("RGBA", (width, height))
+            image.paste(pixels, box)
+            return self._store(image)
         resize = lanczos_resize_premultiplied if premultiplied else lanczos_resize_rgba
         resized = resize(np.asarray(self._images[handle]), width, height)
-        return self._store(Image.frombytes("RGBA", (width, height), resized.tobytes()))
+        image = Image.frombytes("RGBA", (width, height), resized.tobytes())
+        if cache_key is not None:
+            self._remember_resize(key, image)
+        return self._store(image)
+
+    def _remember_resize(self, key: tuple, image: Image.Image) -> None:
+        # Only the box that is not all zero is kept. alpha_only=False: a pma
+        # page's additive colour lives on alpha-0 pixels.
+        box = image.getbbox(alpha_only=False) or (0, 0, 0, 0)
+        size = (box[2] - box[0]) * (box[3] - box[1]) * 4
+        if size > _RESIZE_CACHE_MAX_BYTES:
+            return
+        # crop() copies, so later masking of `image` cannot reach the cache.
+        self._resize_cache[key] = (box, image.crop(box))
+        self._resize_cache_bytes += size
+        while self._resize_cache_bytes > _RESIZE_CACHE_MAX_BYTES:
+            _, (_, old) = self._resize_cache.popitem(last=False)
+            self._resize_cache_bytes -= old.width * old.height * 4
 
     def dispose(self, handle: ImageHandle) -> None:
         del self._images[handle]
@@ -279,17 +319,27 @@ class PillowRasterBackend:
         if left >= right or top >= bottom:
             return  # entirely outside the destination -- drawImage no-ops too
 
-        region = dest_img.crop((left, top, right, bottom))
-        clipped_src = src_img.crop((left - x, top - y, right - x, bottom - y))
+        clipped = (left - x, top - y, right - x, bottom - y)
+        clipped_src = src_img if clipped == (0, 0, src_w, src_h) else src_img.crop(clipped)
         if premultiplied:
             # pma page (spec 2026-10-26 §3.1): premultiplied over, rounded
             # once. Onto a clear dest this is a byte copy, so additive RGB
             # on alpha-0 pixels survives (alpha_composite would zero it).
+            region = dest_img.crop((left, top, right, bottom))
             out = premultiplied_over(np.asarray(clipped_src, np.float64), np.asarray(region, np.float64))
             data = np.clip(np.rint(out), 0, 255).astype(np.uint8).tobytes()
             dest_img.paste(Image.frombytes("RGBA", region.size, data), (left, top))
             return
-        dest_img.paste(Image.alpha_composite(region, clipped_src), (left, top))
+        # A source pixel with alpha 0 leaves dest as it is, so only the box
+        # around the others needs compositing: often a small part of a
+        # region extracted onto its original canvas.
+        box = clipped_src.getbbox()
+        if box is None:
+            return
+        if box != (0, 0, *clipped_src.size):
+            clipped_src = clipped_src.crop(box)
+        region = dest_img.crop((left + box[0], top + box[1], left + box[2], top + box[3]))
+        dest_img.paste(Image.alpha_composite(region, clipped_src), (left + box[0], top + box[1]))
 
     def get_pixels(self, handle: ImageHandle) -> bytes:
         return self._images[handle].tobytes()

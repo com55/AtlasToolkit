@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Union
+from typing import NamedTuple, Union
 
 import numpy as np
 from PIL import Image
@@ -167,26 +167,33 @@ class Region:
 
 
 def _parse_skeleton(data: bytes) -> dict:
-    from skel_mesh_parser import parse_skeleton
+    from spine_atlas_toolkit.mesh.skeleton import parse_skeleton
 
     return parse_skeleton(data)
 
 
-def _mesh_state(skeleton: bytes | None) -> tuple[str | None, dict | None]:
-    """(unavailable reason, lookup) -- the app's reasons (atlas-api.js)."""
+class _SkeletonState(NamedTuple):
+    reason: str | None  # why mesh data is unavailable (atlas-api.js's reasons)
+    lookup: dict | None
+    draw_order: dict[str, int]  # region -> slot index, higher in front
+
+
+def _skeleton_state(skeleton: bytes | None) -> _SkeletonState:
     if skeleton is None:
-        return "none", None
-    from skel_mesh_parser import UnsupportedVersionError
+        return _SkeletonState("none", None, {})
+    from spine_skeleton_toolkit import UnsupportedVersionError
 
     try:
-        lookup = build_mesh_lookup(_parse_skeleton(skeleton))
+        parsed = _parse_skeleton(skeleton)
+        lookup = build_mesh_lookup(parsed)
     except UnsupportedVersionError:
-        return "unsupported-version", None
+        return _SkeletonState("unsupported-version", None, {})
     except Exception:
-        return "parse-error", None
+        return _SkeletonState("parse-error", None, {})
+    draw_order = parsed.get("draw_order", {})
     if not lookup:
-        return "no-mesh-attachments", None
-    return None, lookup
+        return _SkeletonState("no-mesh-attachments", None, draw_order)
+    return _SkeletonState(None, lookup, draw_order)
 
 
 def _open_image(value: object) -> Image.Image:
@@ -305,9 +312,9 @@ class SpineAtlas:
     @classmethod
     def _create(
         cls, atlas_text: str, pages: dict[str, Image.Image], skeleton: bytes | None,
-        allowed: frozenset[str] | None, mesh: tuple[str | None, dict | None] | None = None,
+        allowed: frozenset[str] | None, state: _SkeletonState | None = None,
     ) -> "SpineAtlas":
-        """`mesh` is a parent atlas's (_mesh_reason, _mesh_lookup) for the
+        """`state` is a parent atlas's _skeleton_state for the
         same skeleton, so a built atlas does not parse the .skel again."""
         document = AtlasDocument.parse(auto_convert_atlas(atlas_text))
         counts = Counter(
@@ -331,8 +338,8 @@ class SpineAtlas:
         )
         self._skeleton = skeleton
         self._allowed = allowed
-        self._mesh_reason, lookup = mesh if mesh is not None else _mesh_state(skeleton)
-        self._mesh_lookup = lookup
+        self._skeleton_state = state if state is not None else _skeleton_state(skeleton)
+        lookup = self._mesh_lookup
         if lookup is not None:
             self._session.set_mesh_data(
                 {name: mesh for name, mesh in lookup.items() if allowed is None or name in allowed}
@@ -445,6 +452,14 @@ class SpineAtlas:
         return self._page_pma(page)
 
     @property
+    def _mesh_reason(self) -> str | None:
+        return self._skeleton_state.reason
+
+    @property
+    def _mesh_lookup(self) -> dict | None:
+        return self._skeleton_state.lookup
+
+    @property
     def mesh_unavailable_reason(self) -> str | None:
         """None when mesh data is usable, otherwise its unavailability reason."""
         return self._mesh_reason
@@ -452,7 +467,7 @@ class SpineAtlas:
     def set_skeleton(self, skeleton: bytes | None) -> None:
         """Replace mesh data without discarding pending edits."""
         self._skeleton = skeleton
-        self._mesh_reason, self._mesh_lookup = _mesh_state(skeleton)
+        self._skeleton_state = _skeleton_state(skeleton)
         lookup = self._mesh_lookup
         self._session.set_mesh_data(
             None if lookup is None else {
@@ -461,6 +476,20 @@ class SpineAtlas:
             }
         )
         self._build_cache = None
+
+    def stacking_order(self, names: list[str]) -> list[str]:
+        """`names` sorted front to back by the skeleton's setup-pose draw
+        order, the order extract_composite() and replace_composite() stack
+        regions in. Names drawn by the same slot keep their given order, as
+        do all names without a skeleton; names no slot draws go last, behind
+        the others. A renamed region keeps its original name's place."""
+        order = self._skeleton_state.draw_order
+
+        def slot(name: str) -> int:
+            key = self._key(name)
+            return order.get(key if key in self._pristine_keys else name, -1)
+
+        return sorted(names, key=slot, reverse=True)
 
     def _app_mesh_hull_layout(self, names: list[str], force_resize: bool = False) -> list[dict]:
         """Mesh outlines in composite-preview pixels, omitting missing hulls."""
@@ -944,10 +973,10 @@ class SpineAtlas:
         if not self.has_changes:
             return SpineAtlas._create(
                 self._text, self._session.export_pages(), self._skeleton, self._allowed,
-                (self._mesh_reason, self._mesh_lookup),
+                self._skeleton_state,
             )
         text, pages, allowed = self._cached_pack(resolved)
-        return SpineAtlas._create(text, pages, self._skeleton, allowed, (self._mesh_reason, self._mesh_lookup))
+        return SpineAtlas._create(text, pages, self._skeleton, allowed, self._skeleton_state)
 
     def save(self, atlas_path: str | os.PathLike, *, options: PackOptions | None = None) -> None:
         """build() with the same arguments, then write the .atlas text and its

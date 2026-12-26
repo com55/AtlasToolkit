@@ -11,19 +11,26 @@ async function fetchLocal(url) {
   return response;
 }
 
+/** Every wheel of the engine, numpy and pillow included. */
+async function fetchWheels() {
+  const manifest = await (await fetchLocal('../wheels/manifest.json')).json();
+  return Promise.all(Object.values(manifest).map(
+    async name => (await fetchLocal(`../wheels/${name}`)).arrayBuffer()));
+}
+
 async function start() {
   try {
     self.postMessage({ type: 'status', message: 'Loading Python runtime', progress: 0 });
-    const pyodide = await loadPyodide({ indexURL: new URL('../pyodide/', import.meta.url).href });
-    self.postMessage({ type: 'status', message: 'Loading numpy and pillow', progress: 0.5 });
-    await pyodide.loadPackage(['numpy', 'pillow']);
-    self.postMessage({ type: 'status', message: 'Loading engine wheels', progress: 0.65 });
-    const manifest = await (await fetchLocal('../wheels/manifest.json')).json();
-    for (const name of ['skel_mesh_parser', 'spine_atlas_toolkit', 'atlas_toolkit_app']) {
-      const buffer = await (await fetchLocal(`../wheels/${manifest[name]}`)).arrayBuffer();
-      pyodide.unpackArchive(buffer, 'wheel');
-    }
-    self.postMessage({ type: 'status', message: 'Starting application host', progress: 0.9 });
+    const [pyodide, wheels] = await Promise.all([
+      loadPyodide({ indexURL: new URL('../pyodide/', import.meta.url).href }),
+      fetchWheels(),
+    ]);
+    self.postMessage({ type: 'status', message: 'Loading engine wheels', progress: 0.6 });
+    // Not loadPackage(): the build precompiles the wheels, so they no longer
+    // match the lock file's hashes, and it would load every native module of
+    // numpy and pillow up front, not just the few the engine imports.
+    for (const wheel of wheels) pyodide.unpackArchive(wheel, 'wheel');
+    self.postMessage({ type: 'status', message: 'Starting application host', progress: 0.75 });
     pyodide.runPython(`
 from atlas_toolkit_app.host import AppHost, wire
 _host = AppHost()

@@ -162,7 +162,9 @@ def test_premultiplied_lanczos_normalises_alpha_overshoot():
     # Hard opaque edge: Lanczos-3 rings the filtered alpha above 255.
     src = np.zeros((1, 8, 4), np.uint8)
     src[:, 4:] = (240, 120, 60, 255)
-    v = lanczos._filter(src.astype(np.float64), 8, 1, 24, 1)
+    v = np.zeros((1, 24, 4))
+    for rows, columns, block in lanczos._filter(src, False, 24, 1):
+        v[rows, columns] = block.transpose(0, 2, 1)
     over = v[..., 3] > 255
     assert over.any(), "fixture must overshoot"
     out = lanczos_resize_premultiplied(src, 24, 1)

@@ -227,12 +227,12 @@ each other.
   `_app_transaction`, `_app_region_views`, ...): the host needs the atlas's
   internals, but they are not public API.
 - The core engine needs only `numpy`, `pillow` (`>=10.0,<13`; the suite passes
-  on 10.0.1 and 12.x) and `skel-mesh-parser` (`>=0.3.0,<0.4` from PyPI;
-  the library's `[tool.uv.sources]` pins development to the `py-v0.3.0` git
-  tag). The desktop shell's `pywebview` and `requests` are dependencies of the
+  on 10.0.1 and 12.x) and `spine-skeleton-toolkit` (`>=0.1.0,<0.2`
+  from PyPI; `build_web.py` builds its wheel from the matching git tag). The
+  desktop shell's `pywebview` and `requests` are dependencies of the
   app project only: `uv sync` installs everything, and the release workflow
   installs `uv export --no-emit-project --no-editable`.
-- The web build: `build_web.py` builds wheels of the parser and the library
+- The web build: `build_web.py` builds wheels of the skeleton reader and the library
   plus a small wheel of `atlas_toolkit_app` (package + `host/`), ships them in
   `dist/web/wheels/`, and the Worker unpacks them before starting the host.
   The desktop build includes both packages through Nuitka.

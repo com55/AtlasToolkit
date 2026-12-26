@@ -21,7 +21,7 @@ const THIRD_PARTY = {
   Python: ['https://www.python.org/', 'PSF-2.0'],
   NumPy: ['https://github.com/numpy/numpy', 'BSD-3-Clause and others'],
   Pillow: ['https://github.com/python-pillow/Pillow', 'MIT-CMU'],
-  'skel-mesh-parser': ['https://github.com/com55/skel-mesh-parser', 'Apache-2.0'],
+  'spine-skeleton-toolkit': ['https://github.com/com55/spine-skeleton-toolkit', 'Apache-2.0'],
   pywebview: ['https://github.com/r0x0r/pywebview', 'BSD-3-Clause'],
   requests: ['https://github.com/psf/requests', 'Apache-2.0'],
 };

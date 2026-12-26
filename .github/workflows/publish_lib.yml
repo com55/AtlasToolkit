@@ -58,8 +58,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
 
-      # --no-sources: build as PyPI users will, without the repo's git source
-      # for skel-mesh-parser.
+      # --no-sources: build as PyPI users will.
       - name: Build sdist and wheel
         run: uv build --package spine-atlas-toolkit --no-sources --out-dir dist
 

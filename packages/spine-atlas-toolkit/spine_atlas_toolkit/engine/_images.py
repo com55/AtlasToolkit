@@ -71,8 +71,13 @@ class _SessionRaster:
     def export(self, handle: ImageHandle) -> object:
         return self._backend.export(handle)
 
-    def resize_lanczos(self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False) -> ImageHandle:
-        return self._track(self._backend.resize_lanczos(handle, width, height, premultiplied=premultiplied))
+    def resize_lanczos(
+        self, handle: ImageHandle, width: int, height: int, *, premultiplied: bool = False,
+        cache_key: tuple | None = None,
+    ) -> ImageHandle:
+        return self._track(self._backend.resize_lanczos(
+            handle, width, height, premultiplied=premultiplied, cache_key=cache_key,
+        ))
 
     def dispose(self, handle: ImageHandle) -> None:
         if handle in self._owned:

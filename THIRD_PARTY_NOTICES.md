@@ -6,9 +6,9 @@ AtlasToolkit's own code is licensed under the Apache License 2.0 (see `LICENSE` 
 |---|---|---|---|
 | NumPy | library | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://github.com/numpy/numpy |
 | Pillow | library | MIT-CMU | https://github.com/python-pillow/Pillow |
-| skel-mesh-parser | library | Apache-2.0 | https://github.com/com55/skel-mesh-parser |
+| spine-skeleton-toolkit | library | Apache-2.0 | https://github.com/com55/spine-skeleton-toolkit |
 | pywebview | desktop app | BSD-3-Clause | https://github.com/r0x0r/pywebview |
 | requests | desktop app (update check) | Apache-2.0 | https://github.com/psf/requests |
 | Pyodide | web app (runtime) | MPL-2.0 | https://github.com/pyodide/pyodide |
 
-Pyodide is distributed unmodified; its source is available at the link above, as MPL-2.0 requires.
+The web app ships Pyodide's standard library, NumPy and Pillow with their Python files compiled to bytecode, and without type stubs, C headers and static libraries. Nothing else in them is changed. Pyodide's source is available at the link above, as MPL-2.0 requires.
