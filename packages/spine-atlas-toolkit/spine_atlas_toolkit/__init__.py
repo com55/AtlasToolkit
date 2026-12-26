@@ -6,7 +6,7 @@ from __future__ import annotations
 
 # The library's own version (PyPI: spine-atlas-toolkit). The apps have their
 # own version in APP_VERSION.
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 _API_NAMES = frozenset({
     "SpineAtlas", "Region", "AtlasError", "RegionNotFound", "DuplicateRegionName",

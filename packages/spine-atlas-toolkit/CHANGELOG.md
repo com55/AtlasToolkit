@@ -5,7 +5,7 @@ All notable changes to `spine-atlas-toolkit`, the Python library on
 `lib-v*` Git tags. The AtlasToolkit apps have their own version and
 [changelog](https://github.com/com55/AtlasToolkit/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-26
 
 ### Added
 - `SpineAtlas.stacking_order(names)` sorts names by the skeleton's setup-pose
@@ -15,8 +15,8 @@ All notable changes to `spine-atlas-toolkit`, the Python library on
 ### Changed
 - Skeletons are read with `spine-skeleton-toolkit` instead of
   `skel-mesh-parser`. The mesh data is the same, but the whole file is read
-  now, so one damaged after its skins is reported as `parse-error`; so is a file that is no
-  binary skeleton at all (was `unsupported-version`).
+  now, so one damaged after its skins is reported as `parse-error`; so is a
+  file that is no binary skeleton at all (was `unsupported-version`).
 - `extract_composite(force_resize=True)` keeps the regions it resized (up to
   128 MB per atlas), so repeating it, or only changing `mesh_crop`, does not
   resize them again.
