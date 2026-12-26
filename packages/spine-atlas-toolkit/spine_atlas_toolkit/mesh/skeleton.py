@@ -10,17 +10,9 @@ from typing import Any
 from spine_skeleton_toolkit import read_skeleton
 
 
-def _region_names(key: str, attachment: dict[str, Any]) -> list[str]:
-    """Atlas regions an attachment draws: its path, else its name, else its
-    key; one numbered region per frame when it is a sequence."""
-    path = attachment.get("path") or attachment.get("name") or key
-    sequence = attachment.get("sequence")
-    if sequence is None:
-        return [path]
-    return [
-        f"{path}{sequence['start'] + frame:0{sequence['digits']}d}"
-        for frame in range(sequence["count"])
-    ]
+def _region_path(key: str, attachment: dict[str, Any]) -> str:
+    """The atlas region an attachment draws (a sequence: without the number)."""
+    return attachment.get("path") or attachment.get("name") or key
 
 
 def _skin_attachments(skin: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]]]:
@@ -38,7 +30,7 @@ def region_attachments(skeleton: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if skin["name"] != "default":
             continue
         for _slot, key, attachment in _skin_attachments(skin):
-            name = attachment.get("path") or attachment.get("name") or key
+            name = _region_path(key, attachment)
             if attachment["type"] == "mesh":
                 found[name] = {
                     "type": "Mesh", "uvs": attachment["uvs"], "triangles": attachment["triangles"],
@@ -49,23 +41,47 @@ def region_attachments(skeleton: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return found
 
 
-def region_draw_order(skeleton: dict[str, Any]) -> dict[str, int]:
-    """{region: index of the slot that draws it}, a higher index in front:
-    Spine draws the slots in this order in the setup pose (animations may
-    change it while they play). A region in several slots counts as the
-    frontmost one that shows it in the setup pose, else the frontmost one."""
-    slots = {slot["name"]: (index, slot.get("attachment")) for index, slot in enumerate(skeleton["slots"])}
-    best: dict[str, tuple[bool, int]] = {}
-    for skin in skeleton["skins"]:
-        for slot, key, attachment in _skin_attachments(skin):
-            if attachment["type"] not in ("region", "mesh", "linkedmesh"):
-                continue
-            index, shown = slots[slot]
-            for name in _region_names(key, attachment):
-                best[name] = max(best.get(name, (False, -1)), (key == shown, index))
-    return {name: index for name, (_shown, index) in best.items()}
+class DrawOrder:
+    """Which slot draws an atlas region: a higher index is in front, as Spine
+    draws the slots in the setup pose (animations may change it while they
+    play). A region in several slots counts as the frontmost one that shows
+    it in the setup pose, else the frontmost one.
+
+    Asked by region name, so a sequence's frames are never listed: their
+    count comes from the file and can be absurd in a damaged one."""
+
+    def __init__(self, skeleton: dict[str, Any]) -> None:
+        slots = {slot["name"]: (index, slot.get("attachment")) for index, slot in enumerate(skeleton["slots"])}
+        self._regions: dict[str, tuple[bool, int]] = {}
+        self._sequences: dict[str, list[tuple[dict[str, int], tuple[bool, int]]]] = {}
+        for skin in skeleton["skins"]:
+            for slot, key, attachment in _skin_attachments(skin):
+                if attachment["type"] not in ("region", "mesh", "linkedmesh"):
+                    continue
+                index, shown = slots[slot]
+                place = (key == shown, index)
+                path = _region_path(key, attachment)
+                sequence = attachment.get("sequence")
+                if sequence is None:
+                    self._regions[path] = max(self._regions.get(path, place), place)
+                else:
+                    self._sequences.setdefault(path, []).append((sequence, place))
+
+    def get(self, name: str, default: int) -> int:
+        places = [self._regions[name]] if name in self._regions else []
+        # "run_09" is frame 9 of "run_" (2 digits) or of "run_0" (1 digit).
+        for split in range(len(name) - 1, max(-1, len(name) - 20), -1) if self._sequences else ():
+            if name[split] not in "0123456789":
+                break
+            number = name[split:]
+            for sequence, place in self._sequences.get(name[:split], ()):
+                padded = len(number) == sequence["digits"] or (len(number) > sequence["digits"] and (
+                    number[0] != "0" or number == "0"))
+                if padded and 0 <= int(number) - sequence["start"] < sequence["count"]:
+                    places.append(place)
+        return max(places)[1] if places else default
 
 
 def parse_skeleton(data: bytes) -> dict[str, Any]:
     skeleton = read_skeleton(data)
-    return {"attachments": region_attachments(skeleton), "draw_order": region_draw_order(skeleton)}
+    return {"attachments": region_attachments(skeleton), "draw_order": DrawOrder(skeleton)}

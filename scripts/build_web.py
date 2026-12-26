@@ -21,6 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "packages" / "spine-atlas-toolkit"
 PYODIDE_VERSION = "314.0.7"
 PYODIDE_URL = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
+# SHA-256 of the runtime files, the same in the CDN and the npm package. The
+# build runs them under Node, and the lock file vouches for the wheels.
+# Update them together with PYODIDE_VERSION.
+PYODIDE_SHA256 = {
+    "pyodide.mjs": "6f1d60f7bf529beb300f0f47983c921d3982363640ba20af0e38efdddbc66109",
+    "pyodide.asm.mjs": "f7cdc8ece80678ceb712f8e65ebe6d3a83203a180c399865f49612a051693635",
+    "pyodide.asm.wasm": "cc36e3cab04fdfc9a63ff13eb52eae2b911bf46c025cc7b281f394bd3de1d5e6",
+    "python_stdlib.zip": "fa1957e5777068fc4f7437f96d860ae2fbe9c19732ba06c84e004ec16dd7dd7a",
+    "pyodide-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+}
 SKELETON_URL = "https://github.com/com55/spine-skeleton-toolkit.git"
 SKELETON_TAG = "v0.1.0"
 NOTICE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
@@ -60,28 +70,27 @@ def download(url: str, path: Path) -> None:
     os.replace(partial, path)
 
 
+def fetch_verified(cache: Path, name: str, sha256: str) -> Path:
+    """The cached file, downloaded again when missing or not as pinned."""
+    path = cache / name
+    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
+        path.unlink()
+    if not path.is_file():
+        download(PYODIDE_URL + name, path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
+        path.unlink()
+        raise ValueError(f"SHA256 mismatch: {path.name}")
+    return path
+
+
 def download_runtime(cache: Path) -> list[Path]:
-    """Cache the pinned runtime and verify both package wheels on every build."""
+    """Cache the pinned runtime and both package wheels, verified on every build."""
     cache.mkdir(parents=True, exist_ok=True)
-    files = []
-    for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm",
-                 "python_stdlib.zip", "pyodide-lock.json"):
-        path = cache / name
-        if not path.is_file():
-            download(PYODIDE_URL + name, path)
-        files.append(path)
+    files = [fetch_verified(cache, name, sha256) for name, sha256 in PYODIDE_SHA256.items()]
     lock = json.loads((cache / "pyodide-lock.json").read_text(encoding="utf-8"))
     for package in ("numpy", "pillow"):
         entry = lock["packages"][package]
-        path = cache / entry["file_name"]
-        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
-            path.unlink()
-        if not path.is_file():
-            download(PYODIDE_URL + entry["file_name"], path)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
-            path.unlink()
-            raise ValueError(f"SHA256 mismatch: {path.name}")
-        files.append(path)
+        files.append(fetch_verified(cache, entry["file_name"], entry["sha256"]))
     return files
 
 

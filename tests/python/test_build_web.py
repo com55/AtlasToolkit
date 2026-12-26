@@ -48,7 +48,7 @@ import pytest
 import build_web
 
 
-def fake_runtime(cache, payload=b"correct wheel"):
+def fake_runtime(cache, monkeypatch, payload=b"correct wheel"):
     cache.mkdir(parents=True, exist_ok=True)
     for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip"):
         (cache / name).write_bytes(b"runtime")
@@ -57,6 +57,9 @@ def fake_runtime(cache, payload=b"correct wheel"):
         for name in ("numpy", "pillow")
     }
     (cache / "pyodide-lock.json").write_text(json.dumps({"packages": packages}))
+    monkeypatch.setattr(build_web, "PYODIDE_SHA256", {
+        name: hashlib.sha256((cache / name).read_bytes()).hexdigest() for name in build_web.PYODIDE_SHA256
+    })
     return packages
 
 
@@ -83,7 +86,7 @@ def test_failed_download_leaves_no_final_file(tmp_path, monkeypatch):
 
 
 def test_bad_cached_wheel_is_fetched_again(tmp_path, monkeypatch):
-    packages = fake_runtime(tmp_path)
+    packages = fake_runtime(tmp_path, monkeypatch)
     for name in packages:
         (tmp_path / f"{name}.whl").write_bytes(b"wrong")
     fetched = []
@@ -100,7 +103,7 @@ def test_bad_cached_wheel_is_fetched_again(tmp_path, monkeypatch):
 
 
 def test_wheel_that_stays_bad_raises_and_is_removed(tmp_path, monkeypatch):
-    fake_runtime(tmp_path)
+    fake_runtime(tmp_path, monkeypatch)
     wheel = tmp_path / "numpy.whl"
     wheel.write_bytes(b"wrong cached bytes")
     fetched = []
@@ -114,6 +117,16 @@ def test_wheel_that_stays_bad_raises_and_is_removed(tmp_path, monkeypatch):
         build_web.download_runtime(tmp_path)
     assert fetched == [build_web.PYODIDE_URL + "numpy.whl"]
     assert not wheel.exists()
+
+
+@pytest.mark.parametrize("name", list(build_web.PYODIDE_SHA256))
+def test_a_runtime_file_that_is_not_the_pinned_one_is_refused(tmp_path, monkeypatch, name):
+    fake_runtime(tmp_path, monkeypatch)
+    (tmp_path / name).write_bytes(b"tampered cache")
+    monkeypatch.setattr(build_web, "urlretrieve", lambda url, target: Path(target).write_bytes(b"tampered"))
+    with pytest.raises(ValueError, match=f"SHA256 mismatch: {name}"):
+        build_web.download_runtime(tmp_path)
+    assert not (tmp_path / name).exists()
 
 
 def test_prepare_output_refuses_a_directory_with_other_content(tmp_path):

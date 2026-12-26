@@ -28,6 +28,11 @@ def skel(slots, *skins):
     })
 
 
+def places(data, *names):
+    order = parse_skeleton(data)["draw_order"]
+    return {name: order.get(name, -1) for name in names if order.get(name, -1) >= 0}
+
+
 def test_attachments_come_from_the_default_skin_and_the_last_mesh_wins():
     data = skel(
         [("s", None), ("t", None)],
@@ -47,19 +52,29 @@ def test_draw_order_follows_the_slots_through_every_skin():
          "mid": {"p": {"type": "point", "x": 0, "y": 0, "rotation": 0}}},
         {"mid": {"skinned": region()}},
     )
-    assert parse_skeleton(data)["draw_order"] == {"top": 2, "bottom": 0, "skinned": 1}
+    assert places(data, "top", "bottom", "skinned", "k", "p") == {"top": 2, "bottom": 0, "skinned": 1}
 
 
 def test_a_region_in_several_slots_counts_where_the_setup_pose_shows_it():
     slots = {"s0": {"a": region(), "b": region()}, "s1": {"a": region()}, "s2": {"a": region(), "b": region()}}
     data = skel([("s0", "a"), ("s1", "a"), ("s2", None)], slots)
-    assert parse_skeleton(data)["draw_order"] == {"a": 1, "b": 2}
+    assert places(data, "a", "b") == {"a": 1, "b": 2}
 
 
 def test_a_sequence_draws_its_numbered_regions():
     sequence = {"count": 3, "start": 9, "digits": 2, "setup": 0}
     data = skel([("s", None), ("t", None)], {"t": {"run": region(path="run_", sequence=sequence)}})
-    assert parse_skeleton(data)["draw_order"] == {"run_09": 1, "run_10": 1, "run_11": 1}
+    names = ["run_", "run_8", "run_08", "run_9", "run_09", "run_10", "run_11", "run_011", "run_12"]
+    assert places(data, *names) == {"run_09": 1, "run_10": 1, "run_11": 1}
+
+
+def test_an_absurd_sequence_costs_nothing_and_still_places_its_regions():
+    sequence = {"count": 2**31 - 1, "start": 0, "digits": 2**31 - 1, "setup": 0}
+    data = skel([("s", None), ("t", None)], {
+        "s": {str(i): region(path=f"p{i}", sequence=sequence) for i in range(50)},
+        "t": {"a": region(sequence={**sequence, "digits": 1})},
+    })
+    assert places(data, "a7", "p1", "p17") == {"a7": 1}
 
 
 COLOURS = {"a": (255, 0, 0, 255), "b": (0, 255, 0, 255), "c": (0, 0, 255, 255), "d": (9, 9, 9, 255)}

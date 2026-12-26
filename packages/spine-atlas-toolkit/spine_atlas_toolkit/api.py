@@ -30,6 +30,7 @@ from spine_atlas_toolkit.engine.session import AtlasSession, RegionNameError, Re
 from spine_atlas_toolkit.engine.extraction import hull_polyline
 from spine_atlas_toolkit.packer import PackOptions, Packer, ResolvedPack, resolve_packer
 from spine_atlas_toolkit.mesh.lookup import build_mesh_lookup
+from spine_atlas_toolkit.mesh.skeleton import DrawOrder, parse_skeleton
 from spine_atlas_toolkit.raster.pillow_backend import PillowRasterBackend
 from spine_atlas_toolkit.raster.premultiplied import premultiply, unpremultiply
 
@@ -167,15 +168,13 @@ class Region:
 
 
 def _parse_skeleton(data: bytes) -> dict:
-    from spine_atlas_toolkit.mesh.skeleton import parse_skeleton
-
     return parse_skeleton(data)
 
 
 class _SkeletonState(NamedTuple):
     reason: str | None  # why mesh data is unavailable (atlas-api.js's reasons)
     lookup: dict | None
-    draw_order: dict[str, int]  # region -> slot index, higher in front
+    draw_order: DrawOrder | dict[str, int]  # region -> slot index, higher in front
 
 
 def _skeleton_state(skeleton: bytes | None) -> _SkeletonState:
