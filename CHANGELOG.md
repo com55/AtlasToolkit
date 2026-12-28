@@ -5,6 +5,12 @@ tags and the [GitHub Releases](https://github.com/com55/AtlasToolkit/releases),
 which carry the full notes and screenshots. The `spine-atlas-toolkit` library
 has its own [changelog](packages/spine-atlas-toolkit/CHANGELOG.md).
 
+## [Unreleased]
+
+### Fixed
+- Windows app: Open shows the file dialog again. Since 1.1.0 it failed with
+  "is not a valid file filter".
+
 ## [1.3.0] - 2026-12-27 - app
 
 Includes the library 1.2.0.

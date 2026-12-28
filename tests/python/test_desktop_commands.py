@@ -16,6 +16,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+from webview.util import parse_file_type
 
 from atlas_toolkit_app.app import build_info, config
 from atlas_toolkit_app.app.files import DesktopFiles
@@ -41,6 +42,10 @@ class FakeWindow:
         self._on_top = value
 
     def create_file_dialog(self, kind, **kwargs):
+        # pywebview rejects a bad filter (no punctuation in its description)
+        # before any dialog opens.
+        for file_type in kwargs.get("file_types", ()):
+            parse_file_type(file_type)
         self.calls.append((kind, kwargs))
         return self.results.pop(0)
 
@@ -430,7 +435,7 @@ def test_dialog_arguments(commands, tmp_path):
     assert commands.pick_atlas() is None
     assert commands._window.calls[-1] == (commands._file_dialog.OPEN, {
         "allow_multiple": True, "directory": str(tmp_path),
-        "file_types": ("Atlas Files (*.atlas)", "Atlas, images and skeleton (*.atlas;*.png;*.skel)", "All files (*.*)")})
+        "file_types": ("Atlas Files (*.atlas)", "Atlas with images and skeleton (*.atlas;*.png;*.skel)", "All files (*.*)")})
     for method, args, filters in [
         ("pick_mod_image", [], ("PNG Files (*.png)", "All files (*.*)")),
         ("pick_skel", [], ("Skeleton Files (*.skel)", "All files (*.*)")),

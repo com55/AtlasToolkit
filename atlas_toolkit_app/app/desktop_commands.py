@@ -31,7 +31,7 @@ return_folder finish_return
 
 
 # The first entry is the dialog's default filter.
-ATLAS_FILE_TYPES = ("Atlas Files (*.atlas)", "Atlas, images and skeleton (*.atlas;*.png;*.skel)", "All files (*.*)")
+ATLAS_FILE_TYPES = ("Atlas Files (*.atlas)", "Atlas with images and skeleton (*.atlas;*.png;*.skel)", "All files (*.*)")
 
 
 def window_title():
